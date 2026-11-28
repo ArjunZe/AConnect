@@ -1,6 +1,6 @@
 // Content Limits & Word Filter Module for AConnect
-// Supports comma-separated words, active limits HUD icon, dynamic message filtering,
-// and [Notice: Message blocked] replacement for blocked messages.
+// Supports comma-separated words from chatbar, HUD limits reminder indicator,
+// dynamic message filtering, and [Notice: Message blocked] replacement.
 
 export const STORAGE_WORDS_KEY = 'aconnect_blocked_words';
 export const STORAGE_ENABLED_KEY = 'aconnect_limits_enabled';
@@ -177,74 +177,32 @@ export function reapplyLimitsToAllMessages(cloudEngine) {
 }
 
 /**
- * Updates the limits button in the HUD header, its title, active class, and badge counter.
+ * Updates the limits reminder indicator in the HUD header, its title, active class, and badge counter.
  */
 export function updateLimitsHeaderUI() {
-  const btn = document.getElementById('contentLimitsBtn');
+  const indicator = document.getElementById('contentLimitsIndicator');
   const badge = document.getElementById('limitsActiveBadge');
-  if (!btn) return;
+  if (!indicator) return;
 
   const words = getSavedBlockedWords();
   const enabled = isLimitsEnabled();
   const count = words.length;
 
   if (enabled && count > 0) {
-    btn.classList.add('limits-active');
-    btn.setAttribute('title', `Content Limits: Active (${count} words restricted). Click to configure.`);
+    indicator.classList.add('limits-active');
+    indicator.setAttribute('title', `Content Limits: Active (${count} words restricted). Configured via /limits <words> in chat.`);
     if (badge) {
       badge.textContent = String(count);
       badge.classList.remove('hidden');
     }
   } else {
-    btn.classList.remove('limits-active');
-    btn.setAttribute('title', `Content Limits & Word Filter. Click to configure.`);
+    indicator.classList.remove('limits-active');
+    indicator.setAttribute('title', `Content Limits: Inactive. Type /limits <word1, word2> in chat to restrict words.`);
     if (badge) {
       badge.textContent = '0';
       badge.classList.add('hidden');
     }
   }
-}
-
-/**
- * Renders interactive preview chips for each blocked word.
- * @param {HTMLElement} container 
- * @param {string[]} words 
- * @param {function(string): void} onRemove 
- */
-function renderChips(container, words, onRemove) {
-  if (!container) return;
-  container.innerHTML = '';
-
-  if (!words || words.length === 0) {
-    const emptyNotice = document.createElement('span');
-    emptyNotice.className = 'limits-chips-empty';
-    emptyNotice.textContent = 'No words restricted yet. Enter comma-separated words above.';
-    container.appendChild(emptyNotice);
-    return;
-  }
-
-  words.forEach(word => {
-    const chip = document.createElement('span');
-    chip.className = 'limits-word-chip';
-
-    const text = document.createElement('span');
-    text.className = 'chip-text';
-    text.textContent = word;
-    chip.appendChild(text);
-
-    const removeBtn = document.createElement('button');
-    removeBtn.type = 'button';
-    removeBtn.className = 'chip-remove';
-    removeBtn.title = `Remove "${word}"`;
-    removeBtn.textContent = '✕';
-    removeBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      onRemove(word);
-    });
-    chip.appendChild(removeBtn);
-
-    container.appendChild(chip);
-  });
 }
 
 /**
@@ -260,10 +218,19 @@ export function handleLimitsChatCommand(inputText, cloudEngine, showNotification
   const trimmed = inputText.trim();
   const lower = trimmed.toLowerCase();
 
-  // /limits or /limit -> open modal
+  // /limits or /limit -> print status & help guide in chat
   if (lower === '/limits' || lower === '/limit') {
-    const btn = document.getElementById('contentLimitsBtn');
-    if (btn) btn.click();
+    const words = getSavedBlockedWords();
+    const enabled = isLimitsEnabled();
+    const status = enabled ? 'Enabled' : 'Disabled';
+    const wordsStr = words.length ? words.map(w => `"${w}"`).join(', ') : 'None';
+    cloudEngine?.addMessage({
+      id: `sys-${Date.now()}`,
+      username: 'SYSTEM',
+      text: `🛡️ Content Limits (${status}): [${wordsStr}]. Use /limits <word1, word2, ...> to block words, /limits clear to remove, /limits off to disable, /limits on to enable.`,
+      type: 'system',
+      timestamp: new Date().toISOString()
+    });
     return true;
   }
 
@@ -364,113 +331,11 @@ export function handleLimitsChatCommand(inputText, cloudEngine, showNotification
 }
 
 /**
- * Initializes Content Limits UI elements, modal, events, and header button.
+ * Initializes Content Limits HUD reminder indicator.
  * @param {object} cloudEngine 
  * @param {function(string, string): void} [showNotificationFn] 
  */
 export function initContentLimitsUI(cloudEngine, showNotificationFn) {
-  const contentLimitsBtn = document.getElementById('contentLimitsBtn');
-  const contentLimitsModal = document.getElementById('contentLimitsModal');
-  const closeLimitsModal = document.getElementById('closeLimitsModal');
-  const cancelLimitsBtn = document.getElementById('cancelLimitsBtn');
-  const clearLimitsBtn = document.getElementById('clearLimitsBtn');
-  const saveLimitsBtn = document.getElementById('saveLimitsBtn');
-  const blockedWordsInput = document.getElementById('blockedWordsInput');
-  const limitsWordsCount = document.getElementById('limitsWordsCount');
-  const limitsChipsList = document.getElementById('limitsChipsList');
-  const limitsEnableToggle = document.getElementById('limitsEnableToggle');
-
-  // Initial HUD badge status
+  // Initial HUD reminder status
   updateLimitsHeaderUI();
-
-  const updateModalChipsAndCount = () => {
-    if (!blockedWordsInput) return;
-    const words = parseBlockedWords(blockedWordsInput.value);
-    if (limitsWordsCount) {
-      limitsWordsCount.textContent = `${words.length} word${words.length === 1 ? '' : 's'}`;
-    }
-    if (limitsChipsList) {
-      renderChips(limitsChipsList, words, (wordToRemove) => {
-        const remaining = words.filter(w => w !== wordToRemove);
-        blockedWordsInput.value = formatBlockedWords(remaining);
-        updateModalChipsAndCount();
-      });
-    }
-  };
-
-  const openModal = () => {
-    if (!contentLimitsModal) return;
-    if (blockedWordsInput) {
-      blockedWordsInput.value = getSavedRawBlockedWords();
-    }
-    if (limitsEnableToggle) {
-      limitsEnableToggle.checked = isLimitsEnabled();
-    }
-    updateModalChipsAndCount();
-    contentLimitsModal.classList.remove('hidden');
-    if (blockedWordsInput) {
-      setTimeout(() => blockedWordsInput.focus(), 80);
-    }
-  };
-
-  const closeModal = () => {
-    if (contentLimitsModal) {
-      contentLimitsModal.classList.add('hidden');
-    }
-  };
-
-  // Open modal button
-  contentLimitsBtn?.addEventListener('click', openModal);
-
-  // Close buttons
-  closeLimitsModal?.addEventListener('click', closeModal);
-  cancelLimitsBtn?.addEventListener('click', closeModal);
-
-  // Close on backdrop click outside modal
-  contentLimitsModal?.addEventListener('click', (e) => {
-    if (e.target === contentLimitsModal) {
-      closeModal();
-    }
-  });
-
-  // Clear all button
-  clearLimitsBtn?.addEventListener('click', () => {
-    if (blockedWordsInput) {
-      blockedWordsInput.value = '';
-      updateModalChipsAndCount();
-      blockedWordsInput.focus();
-    }
-  });
-
-  // Real-time chip & count update on input
-  blockedWordsInput?.addEventListener('input', () => {
-    updateModalChipsAndCount();
-  });
-
-  // Save / Apply Limits button
-  saveLimitsBtn?.addEventListener('click', () => {
-    const rawVal = blockedWordsInput ? blockedWordsInput.value.trim() : '';
-    const enabled = limitsEnableToggle ? limitsEnableToggle.checked : true;
-
-    saveBlockedWords(rawVal);
-    setLimitsEnabled(enabled);
-
-    updateLimitsHeaderUI();
-    reapplyLimitsToAllMessages(cloudEngine);
-
-    const words = getSavedBlockedWords();
-    const count = words.length;
-
-    if (showNotificationFn) {
-      if (enabled && count > 0) {
-        showNotificationFn('🛡️ Limits Active', `${count} restricted word(s) configured. Matching messages are blocked.`);
-      } else if (!enabled) {
-        showNotificationFn('🛡️ Limits Disabled', 'Content limits filtering has been toggled off.');
-      } else {
-        showNotificationFn('🛡️ Limits Updated', 'No restricted words configured.');
-      }
-    }
-
-    closeModal();
-  });
 }

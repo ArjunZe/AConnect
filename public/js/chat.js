@@ -5,6 +5,13 @@ import { SciFiCloudEngine, getUserColor } from './sci-fi-cloud.js';
 import { initInactivityLock } from './inactivity-lock.js';
 import { getDeviceInfo } from './device-detector.js';
 import {
+  initContentLimitsUI,
+  processMessageLimits,
+  handleLimitsChatCommand,
+  updateLimitsHeaderUI,
+  isMessageBlocked
+} from './content-limits.js';
+import {
   getVideoOnlyStream,
   createPeerConnection,
   createOffer,
@@ -90,6 +97,11 @@ const cloudEngine = new SciFiCloudEngine('wordCloudCanvas', 'sciFiBgCanvas');
 cloudEngine.onReactionClick = (messageId, emoji) => {
   socket.emit('add-reaction', { messageId, emoji });
 };
+
+// Initialize Content Limits Matrix & Word Filter
+initContentLimitsUI(cloudEngine, showNotification);
+window.isMessageBlocked = isMessageBlocked;
+window.processMessageLimits = processMessageLimits;
 
 // Hook up silent message destruction for wrong password attempts
 window.onDestroyMessagesSilently = () => {
@@ -431,6 +443,13 @@ function getActiveRoomPassword() {
 }
 
 async function sendMessage() {
+  const rawInput = (messageInput.value || '').trim();
+  if (handleLimitsChatCommand(rawInput, cloudEngine, showNotification)) {
+    messageInput.value = '';
+    socket.emit('typing-stop');
+    return;
+  }
+
   const text = sanitizeMessage(messageInput.value);
   if (!text) return;
 
@@ -941,7 +960,8 @@ socket.on('room-joined', async (data) => {
   updateRoomUsers(data.users);
   const roomPass = getActiveRoomPassword();
   const decryptedHistory = await decryptMessages(data.history || [], roomPass);
-  cloudEngine.setMessages(decryptedHistory, currentMessageTTL, mySocketId);
+  const filteredHistory = decryptedHistory.map(msg => processMessageLimits(msg));
+  cloudEngine.setMessages(filteredHistory, currentMessageTTL, mySocketId);
   window.dispatchEvent(new CustomEvent('room-switched', { detail: { room: data.room, notesCount: data.notesCount } }));
   if (data.notesCount !== undefined && typeof window.updateDockNotesBadge === 'function') {
     window.updateDockNotesBadge(data.notesCount);
@@ -965,6 +985,7 @@ socket.on('new-message', async (msg) => {
     const roomPass = getActiveRoomPassword();
     msg.text = await decryptPayload(msg.text, roomPass);
   }
+  processMessageLimits(msg);
   cloudEngine.addMessage(msg);
   if (window.isScreenLocked?.() || document.body.classList.contains('screen-locked')) {
     window.showLockMessageDot?.();

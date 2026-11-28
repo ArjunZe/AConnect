@@ -24,6 +24,16 @@
         <div class="sci-logo">
           <span class="sci-logo-icon">❖</span> ACONNECT
         </div>
+        <button id="contentLimitsBtn" class="sci-limits-hud-btn" type="button" title="Content Limits & Word Filter" aria-label="Content Limits">
+          <span class="limits-icon-graphic">
+            <svg class="limits-svg-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
+            </svg>
+          </span>
+          <span class="limits-hud-label">LIMITS</span>
+          <span id="limitsActiveBadge" class="limits-active-badge hidden" title="Active filtered words count">0</span>
+        </button>
       </div>
 
       <div class="room-hud-info">
@@ -324,6 +334,64 @@
             <!-- Dynamically populated -->
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Content Limits Modal -->
+  <div id="contentLimitsModal" class="modal-backdrop hidden">
+    <div class="modal limits-modal">
+      <div class="limits-modal-header">
+        <div class="limits-modal-title">
+          <span class="limits-modal-icon">🚫</span>
+          <div>
+            <div class="limits-main-title">CONTENT LIMITS & WORD FILTER</div>
+            <div class="limits-sub-title">Restricted Words & Phrase Matrix</div>
+          </div>
+        </div>
+        <button id="closeLimitsModal" class="close-inspect-btn" title="Close">✕</button>
+      </div>
+
+      <div class="limits-modal-body">
+        <div class="limits-info-banner">
+          <span class="limits-banner-icon">ℹ️</span>
+          <span>Enter comma-separated words. Messages containing any of these words will display <strong>[Notice: Message blocked]</strong> in place of the actual message.</span>
+        </div>
+
+        <div class="limits-form-group">
+          <div class="limits-label-row">
+            <label class="limits-input-label" for="blockedWordsInput">Restricted Words (Comma-Separated)</label>
+            <span id="limitsWordsCount" class="limits-count-tag">0 words</span>
+          </div>
+          <textarea id="blockedWordsInput" class="sci-textarea limits-textarea" rows="3" placeholder="e.g. secret, spoiler, confidential, badword" autocomplete="off" spellcheck="false"></textarea>
+          <div class="limits-cmd-hint">
+            💡 <span>Chat commands: <code>/limits &lt;word1, word2&gt;</code>, <code>/limits clear</code>, or <code>/limits off</code></span>
+          </div>
+        </div>
+
+        <!-- Live Chips of parsed words -->
+        <div class="limits-chips-container">
+          <div class="limits-chips-title">Active Filter Words:</div>
+          <div id="limitsChipsList" class="limits-chips-list">
+            <!-- Dynamically populated tags with remove buttons -->
+          </div>
+        </div>
+
+        <!-- Options row -->
+        <div class="limits-options-row">
+          <label class="limits-toggle-wrap">
+            <input type="checkbox" id="limitsEnableToggle" checked />
+            <span class="limits-toggle-slider"></span>
+            <span class="limits-toggle-label">Word Filter Active</span>
+          </label>
+
+          <button type="button" id="clearLimitsBtn" class="btn btn-ghost btn-sm" title="Clear all configured words">✕ Clear All</button>
+        </div>
+      </div>
+
+      <div class="modal-actions limits-modal-actions">
+        <button type="button" id="cancelLimitsBtn" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="saveLimitsBtn" class="btn btn-primary">Apply Limits 🛡️</button>
       </div>
     </div>
   </div>

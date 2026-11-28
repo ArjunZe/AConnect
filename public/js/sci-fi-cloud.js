@@ -779,9 +779,11 @@ export class SciFiCloudEngine {
     const timeFontSize = Math.max(9, Math.min(11, Math.floor(9.5 * (scale > 1.4 ? 1.05 : 1))));
     const badgeFontSize = Math.max(9, Math.min(11, Math.floor(9.5 * (scale > 1.4 ? 1.05 : 1))));
 
-    const rawText = msg.text
-      ? (msg.type === 'image' ? `📷 ${msg.text}` : (msg.isGif ? `🎬 ${msg.text}` : msg.text))
-      : (msg.isGif ? '🎬 GIF' : (msg.type === 'image' ? '📷 Photo' : ''));
+    const rawText = msg.isBlocked
+      ? (msg.text || '[Notice: Message blocked]')
+      : (msg.text
+        ? (msg.type === 'image' ? `📷 ${msg.text}` : (msg.isGif ? `🎬 ${msg.text}` : msg.text))
+        : (msg.isGif ? '🎬 GIF' : (msg.type === 'image' ? '📷 Photo' : '')));
     const relTime = formatRelativeTime(msg.timestamp);
     const authorStr = msg.username || 'Anon';
 
@@ -826,7 +828,7 @@ export class SciFiCloudEngine {
       minNodeW = 170;
     }
 
-    const isMedia = (msg.type === 'image' || Boolean(msg.isGif)) && Boolean(msg.imageUrl || msg.imageData || msg.thumbUrl || msg.thumbData || msg.downloadUrl);
+    const isMedia = !msg.isBlocked && (msg.type === 'image' || Boolean(msg.isGif)) && Boolean(msg.imageUrl || msg.imageData || msg.thumbUrl || msg.thumbData || msg.downloadUrl);
     const hasCaption = Boolean(msg.text && msg.text.trim());
 
     // Measure unconstrained text width to give the card an optimal natural width
@@ -871,24 +873,28 @@ export class SciFiCloudEngine {
     state.renderY = rectY + halfH;
 
     // 1. Draw Card Background
-    ctx.fillStyle = isLatest ? 'rgba(8, 20, 36, 0.94)' : 'rgba(12, 16, 26, 0.88)';
+    ctx.fillStyle = msg.isBlocked
+      ? 'rgba(32, 10, 16, 0.94)'
+      : (isLatest ? 'rgba(8, 20, 36, 0.94)' : 'rgba(12, 16, 26, 0.88)');
     ctx.beginPath();
     ctx.roundRect(rectX, rectY, nodeWidth, nodeHeight, radius);
     ctx.fill();
 
     // 2. Crisp Card Stroke
-    ctx.lineWidth = isLatest ? 2 : isHovered ? 1.5 : 1;
-    ctx.strokeStyle = isLatest ? '#00f3ff' : isHovered ? palette.main : 'rgba(0, 243, 255, 0.25)';
+    ctx.lineWidth = msg.isBlocked ? 1.5 : (isLatest ? 2 : isHovered ? 1.5 : 1);
+    ctx.strokeStyle = msg.isBlocked
+      ? '#ff4d6d'
+      : (isLatest ? '#00f3ff' : isHovered ? palette.main : 'rgba(0, 243, 255, 0.25)');
     ctx.stroke();
 
-    if (isLatest) {
+    if (isLatest && !msg.isBlocked) {
       ctx.lineWidth = 1;
       ctx.strokeStyle = 'rgba(0, 243, 255, 0.35)';
       ctx.strokeRect(rectX - 2, rectY - 2, nodeWidth + 4, nodeHeight + 4);
     }
 
     // 3. Corner Sci-Fi Tech Accents
-    ctx.fillStyle = palette.main;
+    ctx.fillStyle = msg.isBlocked ? '#ff4d6d' : palette.main;
     ctx.fillRect(rectX, rectY, 4, 4);
     ctx.fillRect(rectX + nodeWidth - 4, rectY, 4, 4);
     ctx.fillRect(rectX, rectY + nodeHeight - 4, 4, 4);
@@ -1034,10 +1040,12 @@ export class SciFiCloudEngine {
       }
 
       const availTextW = Math.max(10, nodeWidth - paddingX * 2 - (rxWidth > 0 ? rxWidth + 8 : 0));
-      ctx.font = `600 ${baseFontSize}px 'Space Grotesk', sans-serif`;
+      ctx.font = msg.isBlocked
+        ? `italic 600 ${baseFontSize}px 'Space Grotesk', sans-serif`
+        : `600 ${baseFontSize}px 'Space Grotesk', sans-serif`;
       const displayText = fitText(ctx, rawText, availTextW);
 
-      ctx.fillStyle = isLatest ? '#ffffff' : '#e2e8f0';
+      ctx.fillStyle = msg.isBlocked ? '#ff4d6d' : (isLatest ? '#ffffff' : '#e2e8f0');
       ctx.fillText(displayText, rectX + paddingX, bodyY);
     }
 
@@ -1063,7 +1071,26 @@ export class SciFiCloudEngine {
     }
 
     if (this.inspectText) {
-      this.inspectText.textContent = msg.text || (msg.isGif ? '🎬 GIF' : (msg.type === 'image' ? '📷 Photo' : ''));
+      if (msg.isBlocked) {
+        this.inspectText.textContent = msg.text || '[Notice: Message blocked]';
+        this.inspectText.classList.add('inspect-blocked-text');
+      } else {
+        this.inspectText.classList.remove('inspect-blocked-text');
+        this.inspectText.textContent = msg.text || (msg.isGif ? '🎬 GIF' : (msg.type === 'image' ? '📷 Photo' : ''));
+      }
+    }
+
+    if (msg.isBlocked) {
+      if (this.inspectImageWrap) {
+        this.inspectImageWrap.classList.add('hidden');
+      }
+      if (this.inspectImage) {
+        this.inspectImage.src = '';
+        this.inspectImage.classList.remove('loading-full');
+      }
+      this.renderInspectReactions(msg.reactions);
+      this.inspectCard.classList.remove('hidden');
+      return;
     }
 
     const isImage = msg.type === 'image' || Boolean(msg.isGif);
